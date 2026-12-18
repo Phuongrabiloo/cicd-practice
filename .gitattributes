@@ -1,0 +1,3 @@
+# Luôn lưu file văn bản với LF trong repo và khi checkout,
+# để script/YAML/Dockerfile chạy đúng trên runner Linux và trong container.
+* text=auto eol=lf

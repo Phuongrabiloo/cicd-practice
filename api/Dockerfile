@@ -12,8 +12,10 @@ RUN npm ci --omit=dev
 # ---------- Stage 2: image chạy thật (nhỏ, sạch) ----------
 FROM node:${NODE_VERSION}-alpine AS runtime
 ENV NODE_ENV=production
-# Runtime không cần npm/npx: xoá đi để image nhỏ hơn và ít CVE hơn.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# - apk upgrade: lấy bản vá bảo mật OS mới nhất, kể cả khi image gốc chưa được build lại.
+# - Runtime không cần npm/npx: xoá đi để image nhỏ hơn và ít CVE hơn.
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
