@@ -1,0 +1,77 @@
+# Workflow tái sử dụng: deploy MỘT image (theo digest) vào MỘT môi trường.
+# Chạy trên self-hosted runner = chính máy của bạn.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      image_ref:
+        type: string
+        required: true
+      app_port:
+        type: number
+        required: true
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux]
+    # GitHub Environment: nơi gắn secret riêng, luật duyệt (required reviewers),
+    # và lịch sử deploy của từng môi trường.
+    environment:
+      name: ${{ inputs.environment }}
+      url: http://localhost:${{ inputs.app_port }}
+    # Không cho 2 lần deploy cùng môi trường chạy song song.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      COMPOSE_PROJECT_NAME: todo-${{ inputs.environment }}
+      COMPOSE_FILE: deploy/docker-compose.yml
+      IMAGE_REF: ${{ inputs.image_ref }}
+      APP_PORT: ${{ inputs.app_port }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remember current version (for rollback)
+        id: prev
+        run: |
+          cid=$(docker compose ps -q api 2>/dev/null || true)
+          if [ -n "$cid" ]; then
+            echo "image_ref=$(docker inspect --format '{{.Config.Image}}' "$cid")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pull image
+        run: docker compose pull api
+
+      - name: Start database
+        run: docker compose up -d --wait db
+
+      - name: Run migrations
+        run: docker compose run --rm migrate
+
+      - name: Deploy new version
+        run: docker compose up -d --wait api
+
+      - name: Smoke test
+        run: |
+          curl -fsS "http://localhost:${APP_PORT}/ready"
+          curl -fsS "http://localhost:${APP_PORT}/version" | grep -q "${GITHUB_SHA}"
+          echo "Smoke test passed: ${GITHUB_SHA} is live on ${{ inputs.environment }}"
+
+      - name: Rollback to previous version
+        if: failure() && steps.prev.outputs.image_ref != ''
+        env:
+          IMAGE_REF: ${{ steps.prev.outputs.image_ref }}
+        run: |
+          echo "Deploy failed, rolling back to $IMAGE_REF"
+          docker compose up -d --wait api

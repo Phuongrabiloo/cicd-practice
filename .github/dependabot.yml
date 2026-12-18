@@ -1,0 +1,16 @@
+# Dependabot tự mở PR khi dependency có bản mới / bản vá bảo mật.
+# Mỗi PR đó sẽ đi qua CI như mọi PR khác.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /api
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

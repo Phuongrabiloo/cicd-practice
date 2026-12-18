@@ -1,0 +1,44 @@
+# Môi trường STAGING / PRODUCTION trên máy local.
+# Khác bản dev: KHÔNG build, mà kéo image CI đã build sẵn từ registry.
+# Image cụ thể truyền qua biến IMAGE_REF (vd: ghcr.io/user/repo/api@sha256:...).
+# Cổng truyền qua APP_PORT. Mỗi môi trường là một "compose project" riêng (-p).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-app}
+      POSTGRES_DB: app
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # profile "tools": không tự chạy khi "up"; pipeline gọi riêng bằng "compose run".
+  migrate:
+    image: ${IMAGE_REF:?IMAGE_REF is required}
+    profiles: ["tools"]
+    command: ["node", "scripts/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://app:${DB_PASSWORD:-app}@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: ${IMAGE_REF:?IMAGE_REF is required}
+    environment:
+      DATABASE_URL: postgres://app:${DB_PASSWORD:-app}@db:5432/app
+    ports:
+      - "${APP_PORT:-8080}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

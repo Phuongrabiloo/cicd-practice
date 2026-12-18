@@ -1,0 +1,8 @@
+# Những thứ KHÔNG gửi vào build context của Docker
+node_modules
+test
+coverage
+*.md
+.env
+Dockerfile
+.dockerignore
